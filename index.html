@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#050912">
+<title>Spidey Tracker</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#050912;--panel:#0b1424;--cyan:#00eaff;--blue:#1677ff;--red:#ff3151;--text:#e8f7ff;--muted:#8299b4}
+body{background:var(--bg);color:var(--text);font-family:Arial,sans-serif;min-height:100vh}
+header{height:72px;padding:0 22px;display:flex;align-items:center;justify-content:space-between;background:#070e19;border-bottom:1px solid #163247}
+.logo{font-weight:900;font-size:22px;letter-spacing:3px}
+.logo span{color:var(--red)}
+.status{color:var(--cyan);font-size:11px;letter-spacing:2px}
+.status:before{content:"";display:inline-block;width:7px;height:7px;margin-right:8px;background:#00ff88;border-radius:50%;box-shadow:0 0 10px #00ff88}
+main{display:grid;grid-template-columns:300px 1fr;gap:18px;padding:18px;height:calc(100vh - 72px);min-height:650px}
+aside{display:flex;flex-direction:column;gap:15px;min-height:0}
+.panel{background:linear-gradient(145deg,#0b1424,#080e18);border:1px solid rgba(0,234,255,.2);border-radius:12px;padding:18px}
+.panel h2{font-size:12px;color:var(--cyan);letter-spacing:2px;margin-bottom:16px}
+.hero{background:linear-gradient(135deg,#10243d,#080e18);border-color:#1677ff}
+.hero h1{font-size:25px;margin-bottom:8px}
+.hero p{font-size:13px;line-height:1.5;color:var(--muted)}
+.stat{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #ffffff0f;font-size:13px}
+.stat:last-child{border-bottom:none}
+.stat strong{color:var(--cyan)}
+button,input{font:inherit}
+button{border:1px solid #164052;color:var(--cyan);background:#00eaff0f;padding:12px;border-radius:7px;cursor:pointer;transition:.2s}
+button:hover{background:#00eaff25;border-color:var(--cyan)}
+button.primary{background:var(--blue);color:white;border-color:var(--blue);font-weight:bold}
+button.danger{color:#ff647b;border-color:#ff315166;background:#ff31510f}
+.buttons{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.buttons button{font-size:12px}
+.search{display:flex;gap:8px}
+input{min-width:0;width:100%;background:#050b14;color:white;border:1px solid #164052;border-radius:7px;padding:12px;outline:none}
+input:focus{border-color:var(--cyan)}
+#map{height:100%;min-height:450px;border:1px solid #164052;border-radius:12px;overflow:hidden;background:#07111e}
+.map-wrap{position:relative;min-height:0}
+.map-label{position:absolute;z-index:500;top:15px;left:15px;background:#050912e8;border:1px solid #164052;padding:10px 13px;border-radius:7px;font-size:11px;letter-spacing:1px;pointer-events:none}
+.location-list{overflow-y:auto;max-height:180px}
+.location-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;font-size:12px;border-bottom:1px solid #ffffff0f}
+.location-item button{padding:5px 8px;font-size:11px}
+.small{font-size:11px;line-height:1.6;color:var(--muted)}
+.clock{color:var(--cyan);font-size:25px;font-weight:bold;letter-spacing:2px;margin-bottom:8px}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#0b1424;color:white}
+.leaflet-control-attribution{background:#050912cc!important;color:#8299b4!important}
+.leaflet-control-attribution a{color:#00eaff!important}
+@media(max-width:850px){main{grid-template-columns:1fr;height:auto;min-height:unset}aside{display:grid;grid-template-columns:1fr 1fr}.hero,.locations-panel{grid-column:1/-1}#map{height:65vh;min-height:450px}.map-wrap{height:65vh;min-height:450px}}
+@media(max-width:520px){header{padding:0 14px}.logo{font-size:17px}main{padding:10px;gap:10px}aside{display:flex}.panel{padding:15px}}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">SPIDEY<span>TRACKER</span></div>
+<div class="status">SYSTEM ONLINE</div>
+</header>
+
+<main>
+<aside>
+<section class="panel hero">
+<h1>Spider-Verse</h1>
+<p>Dein persönliches Kontrollzentrum. Orte markieren, Karte durchsuchen und Tracker-Sitzungen starten.</p>
+</section>
+
+<section class="panel">
+<h2>Systemstatus</h2>
+<div class="stat"><span>System</span><strong>ONLINE</strong></div>
+<div class="stat"><span>Markierungen</span><strong id="markerCount">3</strong></div>
+<div class="stat"><span>Tracker</span><strong id="trackerStatus">INAKTIV</strong></div>
+<div class="stat"><span>Sitzungszeit</span><strong id="elapsed">00:00</strong></div>
+</section>
+
+<section class="panel">
+<h2>Tracker Controls</h2>
+<div class="buttons">
+<button class="primary" id="startBtn">▶ START</button>
+<button class="danger" id="stopBtn">■ STOP</button>
+<button id="addBtn">＋ MARKER</button>
+<button id="resetBtn">↻ RESET</button>
+</div>
+</section>
+
+<section class="panel">
+<h2>Ort suchen</h2>
+<div class="search">
+<input id="searchInput" placeholder="Stadt oder Ort eingeben">
+<button id="searchBtn">GO</button>
+</div>
+<p class="small" style="margin-top:10px">Suche nach Städten und Orten weltweit.</p>
+</section>
+
+<section class="panel locations-panel">
+<h2>Gespeicherte Orte</h2>
+<div id="locationList" class="location-list"></div>
+</section>
+
+<section class="panel">
+<h2>Uhrzeit</h2>
+<div class="clock" id="clock">00:00:00</div>
+<p class="small">Lokale Systemzeit</p>
+</section>
+</aside>
+
+<div class="map-wrap">
+<div class="map-label">GLOBAL POSITIONING // MAP</div>
+<div id="map"></div>
+</div>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map=L.map("map",{zoomControl:true,worldCopyJump:true}).setView([20,0],2);
+
+L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",{
+attribution:'&copy; OpenStreetMap &copy; CARTO',
+subdomains:"abcd",
+maxZoom:19
+}).addTo(map);
+
+let locations=[
+{name:"New York",lat:40.7128,lng:-74.0060},
+{name:"London",lat:51.5072,lng:-0.1276},
+{name:"Tokyo",lat:35.6762,lng:139.6503}
+];
+
+let markers=[];
+let tracking=false;
+let startTime=null;
+let elapsedSeconds=0;
+let timerInterval=null;
+let addMode=false;
+
+function makeIcon(){
+return L.divIcon({
+className:"",
+html:'<div style="width:14px;height:14px;background:#00eaff;border:3px solid #fff;border-radius:50%;box-shadow:0 0 15px #00eaff"></div>',
+iconSize:[14,14],
+iconAnchor:[7,7]
+});
+}
+
+function escapeHTML(text){
+return String(text).replace(/[&<>"']/g,char=>({
+"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
+}[char]));
+}
+
+function addLocation(location,fly=true){
+locations.push(location);
+const marker=L.marker([location.lat,location.lng],{icon:makeIcon()}).addTo(map);
+marker.bindPopup(`<b>${escapeHTML(location.name)}</b><br>${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}`);
+markers.push(marker);
+if(fly){map.flyTo([location.lat,location.lng],8,{duration:1.2});marker.openPopup();}
+renderLocations();
+updateStats();
+}
+
+function renderLocations(){
+const list=document.getElementById("locationList");
+list.innerHTML="";
+locations.forEach((location,index)=>{
+const row=document.createElement("div");
+row.className="location-item";
+const name=document.createElement("span");
+name.textContent=location.name;
+const actions=document.createElement("div");
+const view=document.createElement("button");
+view.textContent="VIEW";
+view.onclick=()=>{map.flyTo([location.lat,location.lng],8);markers[index].openPopup();};
+const remove=document.createElement("button");
+remove.textContent="×";
+remove.style.marginLeft="5px";
+remove.onclick=()=>{
+map.removeLayer(markers[index]);
+locations.splice(index,1);
+markers.splice(index,1);
+renderLocations();
+updateStats();
+};
+actions.append(view,remove);
+row.append(name,actions);
+list.appendChild(row);
+});
+}
+
+function updateStats(){
+document.getElementById("markerCount").textContent=locations.length;
+}
+
+function updateElapsed(){
+const mins=Math.floor(elapsedSeconds/60).toString().padStart(2,"0");
+const secs=(elapsedSeconds%60).toString().padStart(2,"0");
+document.getElementById("elapsed").textContent=`${mins}:${secs}`;
+}
+
+document.getElementById("startBtn").onclick=()=>{
+if(tracking)return;
+tracking=true;
+startTime=Date.now()-elapsedSeconds*1000;
+document.getElementById("trackerStatus").textContent="AKTIV";
+document.getElementById("trackerStatus").style.color="#00ff88";
+timerInterval=setInterval(()=>{
+elapsedSeconds=Math.floor((Date.now()-startTime)/1000);
+updateElapsed();
+},1000);
+};
+
+document.getElementById("stopBtn").onclick=()=>{
+if(!tracking)return;
+tracking=false;
+clearInterval(timerInterval);
+document.getElementById("trackerStatus").textContent="INAKTIV";
+document.getElementById("trackerStatus").style.color="";
+};
+
+document.getElementById("resetBtn").onclick=()=>{
+tracking=false;
+clearInterval(timerInterval);
+elapsedSeconds=0;
+startTime=null;
+updateElapsed();
+document.getElementById("trackerStatus").textContent="INAKTIV";
+document.getElementById("trackerStatus").style.color="";
+};
+
+document.getElementById("addBtn").onclick=()=>{
+addMode=!addMode;
+document.getElementById("addBtn").textContent=addMode?"KARTE KLICKEN":"＋ MARKER";
+map.getContainer().style.cursor=addMode?"crosshair":"";
+};
+
+map.on("click",event=>{
+if(!addMode)return;
+const name=prompt("Name des Markers:");
+if(name&&name.trim()){
+addLocation({name:name.trim(),lat:event.latlng.lat,lng:event.latlng.lng},false);
+}
+addMode=false;
+map.getContainer().style.cursor="";
+document.getElementById("addBtn").textContent="＋ MARKER";
+});
+
+async function searchPlace(){
+const query=document.getElementById("searchInput").value.trim();
+if(!query)return;
+const button=document.getElementById("searchBtn");
+button.textContent="...";
+button.disabled=true;
+try{
+const response=await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&q="+encodeURIComponent(query));
+if(!response.ok)throw new Error("Search failed");
+const data=await response.json();
+if(!data.length){alert("Ort nicht gefunden.");return;}
+const place=data[0];
+const lat=Number(place.lat);
+const lng=Number(place.lon);
+map.flyTo([lat,lng],10,{duration:1.5});
+L.marker([lat,lng],{icon:makeIcon()})
+.addTo(map)
+.bindPopup(`<b>${escapeHTML(place.display_name)}</b>`)
+.openPopup();
+}catch(error){
+alert("Die Suche ist fehlgeschlagen. Bitte Internetverbindung prüfen.");
+}finally{
+button.textContent="GO";
+button.disabled=false;
+}
+}
+
+document.getElementById("searchBtn").onclick=searchPlace;
+document.getElementById("searchInput").addEventListener("keydown",event=>{
+if(event.key==="Enter")searchPlace();
+});
+
+function updateClock(){
+document.getElementById("clock").textContent=new Date().toLocaleTimeString("de-DE");
+}
+setInterval(updateClock,1000);
+updateClock();
+
+locations.slice().forEach(location=>{
+const marker=L.marker([location.lat,location.lng],{icon:makeIcon()}).addTo(map);
+marker.bindPopup(`<b>${escapeHTML(location.name)}</b><br>${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}`);
+markers.push(marker);
+});
+
+renderLocations();
+updateStats();
+</script>
+</body>
+</html>
